@@ -6,10 +6,10 @@ import { syncGoogleIntoState } from "@/lib/google";
 export async function GET() {
   const cookieStore = await cookies();
   const token = cookieStore.get("atlas_session")?.value ?? "";
-  const user = getSessionUser(token);
+  const user = await getSessionUser(token);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  if (!loadGoogleTokens(user.id)) {
+  if (!(await loadGoogleTokens(user.id))) {
     return NextResponse.json({ connected: false, mails: [], events: [] });
   }
 
@@ -33,7 +33,7 @@ export async function GET() {
   } catch (error) {
     // A 401 means the grant was revoked: drop tokens and report disconnected.
     if (error instanceof Error && /401/.test(error.message)) {
-      deleteGoogleTokens(user.id);
+      await deleteGoogleTokens(user.id);
       return NextResponse.json({ connected: false, mails: [], events: [] });
     }
     return NextResponse.json(

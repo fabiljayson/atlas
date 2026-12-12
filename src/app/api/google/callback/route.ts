@@ -19,7 +19,7 @@ export async function GET(request: Request) {
 
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get("atlas_session")?.value ?? "";
-  const user = getSessionUser(sessionToken);
+  const user = await getSessionUser(sessionToken);
   if (!user) return NextResponse.redirect(new URL("/login", request.url), 307);
 
   const expectedState = cookieStore.get("google_oauth_state")?.value ?? "";
@@ -31,7 +31,7 @@ export async function GET(request: Request) {
 
   try {
     const tokens = await exchangeCode(code);
-    saveGoogleTokens(user.id, {
+    await saveGoogleTokens(user.id, {
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
       expiresAt: tokens.expiresAt,

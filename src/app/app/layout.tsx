@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { getSessionUser, getOrCreateUserState, loadGoogleTokens } from "@/lib/db";
+import { getSessionUser, getOrCreateUserState, hasGoogleTokens } from "@/lib/db";
 import { StoreProvider } from "@/lib/store";
 import { Shell } from "@/components/Shell";
 import { LogoMark } from "@/components/Logo";
@@ -28,12 +28,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 async function AuthedShell({ children }: { children: React.ReactNode }) {
   const cookieStore = await cookies();
   const token = cookieStore.get("atlas_session")?.value ?? "";
-  const user = getSessionUser(token);
+  const user = await getSessionUser(token);
 
   if (!user) redirect("/login");
 
-  const state = getOrCreateUserState(user.id);
-  const googleConnected = loadGoogleTokens(user.id) !== null;
+  const state = await getOrCreateUserState(user.id);
+  const googleConnected = await hasGoogleTokens(user.id);
 
   return (
     <StoreProvider initialState={state} googleConnected={googleConnected}>

@@ -5,9 +5,9 @@ import { deleteGoogleTokens, getSessionUser } from "@/lib/db";
 export async function DELETE() {
   const cookieStore = await cookies();
   const token = cookieStore.get("atlas_session")?.value ?? "";
-  const user = getSessionUser(token);
+  const user = await getSessionUser(token);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  deleteGoogleTokens(user.id);
+  await deleteGoogleTokens(user.id);
   return NextResponse.json({ connected: false });
 }

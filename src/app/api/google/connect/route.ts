@@ -7,7 +7,7 @@ import { buildAuthUrl, googleConfigured } from "@/lib/google";
 export async function GET(request: Request) {
   const cookieStore = await cookies();
   const token = cookieStore.get("atlas_session")?.value ?? "";
-  const user = getSessionUser(token);
+  const user = await getSessionUser(token);
   if (!user) return NextResponse.redirect(new URL("/login", request.url));
 
   if (!googleConfigured()) {

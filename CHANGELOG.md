@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.0 — Launch blockers (December 2026)
+
+### Security
+- **Google OAuth tokens encrypted at rest** with AES-256-GCM (`src/lib/crypto.ts`).
+  Key from `ATLAS_ENCRYPTION_KEY` (required in production, dev fallback with a warning).
+  Existing plaintext rows stay readable and are encrypted on their next write.
+
+### Changed
+- **Database moved from `node:sqlite` to libSQL** (`@libsql/client`): local `atlas.db`
+  file in development, hosted Turso in production (`TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`),
+  so Atlas can run on Vercel or Cloudflare. Same schema. All `lib/db.ts` functions are now async;
+  transactions use atomic `batch`. Node requirement lowered to 22+.
+- Settings and layout check Google connection with `hasGoogleTokens` (no decryption needed).
+
+### Added
+- `docs/GOOGLE_VERIFICATION.md`: steps to pass Google's OAuth verification for restricted scopes.
+- `docs/DEPLOYMENT.md`: Turso setup and production env vars.
+- Tests for token encryption (round-trip, tamper rejection, ciphertext in the database).
+
 ## 0.4.0 — Dark landing redesign + Google sync (October 2026)
 
 ### Added

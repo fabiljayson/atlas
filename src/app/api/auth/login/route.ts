@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const result = verifyCredentials(email, password);
+  const result = await verifyCredentials(email, password);
   if (!result.ok) {
     registerFailure(emailKey, FAIL_WINDOW_MS);
     registerFailure(ipKey, FAIL_WINDOW_MS);
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
 
   clearFailures(emailKey);
 
-  const token = createSession(result.user.id);
+  const token = await createSession(result.user.id);
   const cookieStore = await cookies();
   cookieStore.set("atlas_session", token, {
     httpOnly: true,

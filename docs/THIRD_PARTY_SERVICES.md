@@ -26,7 +26,7 @@ reachable in the running deployment**, not merely because code supports it.
 | Used when | `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` are configured **and** the user completes the connect flow. If neither is configured, none of the Google code paths runs |
 | Scopes | `gmail.readonly`, `calendar.readonly`, `tasks.readonly`, `drive.readonly` (read-only by design) |
 | Data shared with Google | Nothing except the API requests themselves; Atlas pulls data from Google, it does not push |
-| Data stored by Atlas | `google_tokens` table: access token, refresh token, expiry, scope — server-side only |
+| Data stored by Atlas | `google_tokens` table: access token and refresh token encrypted with AES-256-GCM (`ATLAS_ENCRYPTION_KEY`), expiry, scope — server-side only |
 | Disconnect | `DELETE /api/google/disconnect` removes the stored tokens (see Settings). Removing access in Google's own account settings is a separate action the user takes with Google |
 | Settings | `GOOGLE_REDIRECT_URI` must match the console registration |
 | Docs | [developers.google.com/oauthplayground reference](https://developers.google.com/identity/protocols/oauth2) |

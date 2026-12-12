@@ -7,12 +7,28 @@ import {
   type GoogleTokens,
 } from "./db";
 
-export const GOOGLE_SCOPES = [
-  "https://www.googleapis.com/auth/gmail.readonly",
+/**
+ * Gmail and Drive read scopes are Google "restricted" scopes: a public launch
+ * needs OAuth verification plus a yearly CASA security assessment
+ * (docs/GOOGLE_VERIFICATION.md). Set GOOGLE_RESTRICTED_SCOPES=off to ship with
+ * Calendar + Tasks only (sensitive scopes, lighter verification) while that runs.
+ */
+export function restrictedScopesEnabled(): boolean {
+  return (process.env.GOOGLE_RESTRICTED_SCOPES ?? "on").toLowerCase() !== "off";
+}
+
+const SENSITIVE_SCOPES = [
   "https://www.googleapis.com/auth/calendar.readonly",
   "https://www.googleapis.com/auth/tasks.readonly",
+];
+const RESTRICTED_SCOPES = [
+  "https://www.googleapis.com/auth/gmail.readonly",
   "https://www.googleapis.com/auth/drive.readonly",
-].join(" ");
+];
+
+export function googleScopes(): string {
+  return (restrictedScopesEnabled() ? [...RESTRICTED_SCOPES, ...SENSITIVE_SCOPES] : SENSITIVE_SCOPES).join(" ");
+}
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -42,7 +58,7 @@ export function buildAuthUrl(state: string): string {
     client_id: clientId(),
     redirect_uri: redirectUri(),
     response_type: "code",
-    scope: GOOGLE_SCOPES,
+    scope: googleScopes(),
     access_type: "offline",
     prompt: "consent",
     state,
@@ -339,12 +355,12 @@ export function mergeSyncedTasks(existing: Task[], incoming: Task[]): Task[] {
 export async function ensureFreshTokens(
   userId: number,
   tokens: GoogleTokens,
-  save: (userId: number, tokens: GoogleTokens) => void,
+  save: (userId: number, tokens: GoogleTokens) => Promise<void>,
 ): Promise<GoogleTokens> {
   if (tokens.expiresAt > Date.now() + 60_000) return tokens;
   if (!tokens.refreshToken) return tokens;
   const fresh = await refreshTokens(tokens.refreshToken);
-  save(userId, { ...fresh, refreshToken: fresh.refreshToken ?? tokens.refreshToken });
+  await save(userId, { ...fresh, refreshToken: fresh.refreshToken ?? tokens.refreshToken });
   return { ...fresh, refreshToken: fresh.refreshToken ?? tokens.refreshToken };
 }
 
@@ -353,16 +369,21 @@ export type SyncOutcome =
   | { connected: true; state: PersistedState; updated: string[] };
 
 export async function syncGoogleIntoState(userId: number): Promise<SyncOutcome> {
-  const tokens = loadGoogleTokens(userId);
+  const tokens = await loadGoogleTokens(userId);
   if (!tokens) return { connected: false };
   const fresh = await ensureFreshTokens(userId, tokens, saveGoogleTokens);
-  const state = getOrCreateUserState(userId);
+  const state = await getOrCreateUserState(userId);
 
+  // Only call Gmail/Drive when restricted scopes are on AND the user granted them.
+  const granted = (scope: string) => fresh.scope.split(" ").includes(scope);
+  const useRestricted = restrictedScopesEnabled();
+  const skipped = Promise.reject(new Error("scope not enabled"));
+  skipped.catch(() => {});
   const [mails, events, tasks, files] = await Promise.allSettled([
-    fetchGmailInbox(fresh),
+    useRestricted && granted(RESTRICTED_SCOPES[0]) ? fetchGmailInbox(fresh) : skipped,
     fetchCalendarToday(fresh),
     fetchGoogleTasks(fresh),
-    fetchDriveFiles(fresh),
+    useRestricted && granted(RESTRICTED_SCOPES[1]) ? fetchDriveFiles(fresh) : skipped,
   ]);
 
   const next: PersistedState = { ...state };
@@ -384,6 +405,6 @@ export async function syncGoogleIntoState(userId: number): Promise<SyncOutcome> 
     updated.push("files");
   }
 
-  saveUserState(userId, next);
+  await saveUserState(userId, next);
   return { connected: true, state: next, updated };
 }

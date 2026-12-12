@@ -37,12 +37,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
   }
 
-  const result = createUser(name, email, password);
+  const result = await createUser(name, email, password);
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: 409 });
   }
 
-  const token = createSession(result.user.id);
+  const token = await createSession(result.user.id);
   const cookieStore = await cookies();
   cookieStore.set("atlas_session", token, {
     httpOnly: true,

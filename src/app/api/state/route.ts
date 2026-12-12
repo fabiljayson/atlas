@@ -8,7 +8,7 @@ const MAX_BODY_BYTES = 2_000_000;
 async function requireUser() {
   const cookieStore = await cookies();
   const token = cookieStore.get("atlas_session")?.value ?? "";
-  const user = getSessionUser(token);
+  const user = await getSessionUser(token);
   if (!user) return null;
   return user;
 }
@@ -16,7 +16,7 @@ async function requireUser() {
 export async function GET() {
   const user = await requireUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  return NextResponse.json({ state: getOrCreateUserState(user.id) });
+  return NextResponse.json({ state: await getOrCreateUserState(user.id) });
 }
 
 export async function PUT(request: Request) {
@@ -54,7 +54,7 @@ export async function PUT(request: Request) {
     ...getOrCreateUserState(user.id),
     ...(incoming as unknown as PersistedState),
   };
-  saveUserState(user.id, merged);
+  await saveUserState(user.id, merged);
 
   return NextResponse.json({ ok: true });
 }

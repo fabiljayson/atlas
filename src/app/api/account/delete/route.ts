@@ -19,7 +19,7 @@ const FAIL_WINDOW_MS = 15 * 60 * 1000;
 export async function POST(request: Request) {
   const cookieStore = await cookies();
   const token = cookieStore.get("atlas_session")?.value ?? "";
-  const user = getSessionUser(token);
+  const user = await getSessionUser(token);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const body = (await request.json().catch(() => null)) as { password?: string } | null;
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const check = verifyCredentials(user.email, password);
+  const check = await verifyCredentials(user.email, password);
   if (!check.ok) {
     registerFailure(emailKey, FAIL_WINDOW_MS);
     registerFailure(ipKey, FAIL_WINDOW_MS);
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
 
   // Re-resolve the session user from the credential check: same account.
   // (The authed session could belong to the same id only, so this is safe.)
-  const deleted = deleteUserAccount(check.user.id);
+  const deleted = await deleteUserAccount(check.user.id);
   if (!deleted) {
     // Session outlived the account by a race; treat as already deleted.
     // No personal data is left behind either way — the user row is the key.

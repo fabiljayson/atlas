@@ -4,7 +4,7 @@ Thanks for helping improve Atlas. This document covers setup, conventions and wh
 
 ## Prerequisites
 
-- **Node 24+** (the app uses the built-in `node:sqlite` module)
+- **Node 22+**
 - npm (ships with Node)
 
 ## Setup

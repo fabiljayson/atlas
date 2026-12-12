@@ -11,7 +11,7 @@
 | **Evening check-in** | Nightly ritual: what worked, what stuck, what tomorrow holds. Results land as tasks and notifications |
 | **Content studio** | Posts and newsletters generated in your voice and rendered in your brand system (logo, colors, type) |
 | **Objectives** | Goals with key-result progress, plus a chief of staff that searches, writes and reads across everything |
-| **Accounts** | Real signup/login with SQLite persistence, hashed passwords, revocable sessions, login rate limiting |
+| **Accounts** | Real signup/login with SQLite/libSQL persistence, hashed passwords, revocable sessions, login rate limiting |
 | **Per-user data** | Tasks, files, objectives, check-ins, chat and drafts persist per account (`user_state` table, debounced saves) |
 | **AI chief of staff** | Gemini by default (add `GEMINI_API_KEY`); also supports OpenAI/Anthropic. Falls back to rules when no key works |
 ```bash
@@ -24,7 +24,8 @@ npm run dev        # http://localhost:3000
 
 - **Next.js 16** (App Router, `cacheComponents`, Turbopack) + **React 19** + **TypeScript**
 - **Tailwind CSS v4** with tokens defined in `@theme` (`src/app/globals.css`)
-- **node:sqlite** (built-in) for the database, **scrypt** (built-in) for password hashing
+- **libSQL** (`@libsql/client`) for the database: a local `atlas.db` file in dev, hosted Turso in production
+- **AES-256-GCM** encryption at rest for Google OAuth tokens (`src/lib/crypto.ts`), **scrypt** (built-in) for password hashing
 - **Motion** for entrance/scroll animation (respects `prefers-reduced-motion`)
 - **Phosphor Icons** as the single icon family
 - Fonts **Geist** + **JetBrains Mono**, self-hosted in `public/fonts`
@@ -45,7 +46,7 @@ npm run test       # node:test suite (account deletion, via tsx)
 npm start          # serve the production build
 ```
 
-Requirements: **Node 24+** (uses the built-in `node:sqlite` module). The database file `atlas.db` is created automatically on first signup.
+Requirements: **Node 22+**. Locally the database file `atlas.db` is created automatically on first signup. In production set `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` and `ATLAS_ENCRYPTION_KEY` (see `.env.example`); the app refuses to start token storage in production without the encryption key.
 
 ## Project structure
 
@@ -65,7 +66,8 @@ src/
 │       └── chief/              # chief-of-staff chat (LLM or rules)
 ├── components/               # Shell, ui primitives, chat, auth
 ├── lib/
-│   ├── db.ts                 # SQLite users/sessions/user_state + auth primitives
+│   ├── db.ts                 # libSQL users/sessions/user_state + auth primitives
+│   ├── crypto.ts             # AES-256-GCM field encryption for tokens
 │   ├── store.tsx             # Global client state (hydrated + saved via /api/state)
 │   ├── chief.ts              # Rule-based chief-of-staff responder (client fallback)
 │   ├── askChief.ts           # Server: LLM call with rule fallback
@@ -78,6 +80,8 @@ src/
 
 - [Architecture](docs/ARCHITECTURE.md) — layers, data flow, rendering strategy
 - [Security](docs/SECURITY.md) — auth model, protections, known limitations
+- [Deployment](docs/DEPLOYMENT.md) — Turso database, env vars, Vercel/Cloudflare
+- [Google verification](docs/GOOGLE_VERIFICATION.md) — steps to open Gmail/Drive access to the public
 - [Legal compliance](docs/LEGAL_COMPLIANCE.md) — status of the 20 compliance requirements, decisions, open legal questions
 - [Privacy data map](docs/PRIVACY_DATA_MAP.md) — every field collected, why, and how long
 - [Third-party services](docs/THIRD_PARTY_SERVICES.md) — what is active, what is dormant, what data leaves

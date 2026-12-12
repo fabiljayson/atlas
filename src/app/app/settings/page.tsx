@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { cookies } from "next/headers";
-import { getSessionUser, loadGoogleTokens } from "@/lib/db";
+import { getSessionUser, hasGoogleTokens } from "@/lib/db";
 import { SettingsClient } from "./SettingsClient";
 
 export const metadata = {
@@ -19,9 +19,9 @@ export default function SettingsPage() {
 async function SettingsData() {
   const cookieStore = await cookies();
   const token = cookieStore.get("atlas_session")?.value ?? "";
-  const user = getSessionUser(token);
+  const user = await getSessionUser(token);
   if (!user) return null; // layout guard already redirects unauthenticated users
-  const googleConnected = loadGoogleTokens(user.id) !== null;
+  const googleConnected = await hasGoogleTokens(user.id);
 
   return <SettingsClient name={user.name} email={user.email} googleConnected={googleConnected} />;
 }
