@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0 — Neon Postgres (December 2026)
+
+### Changed
+- **Database moved from libSQL/Turso to PostgreSQL.** Production uses Neon via
+  `DATABASE_URL` (set by the Vercel Neon integration). Local dev and tests use an embedded
+  Postgres (PGlite) with no install; `ATLAS_DB_PATH=memory://` keeps it in memory.
+- Schema ported: identity primary keys, case-insensitive unique email index, `TIMESTAMPTZ`
+  for `created_at`. Atomic writes now use real transactions.
+- `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` removed.
+
 ## 0.5.0 — Launch blockers (December 2026)
 
 ### Security

@@ -1,16 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { WELCOME_MESSAGE } from "../src/lib/chief";
 import type { PersistedState } from "../src/lib/types";
 
 // Point the database at a throwaway file BEFORE the singleton is created.
-process.env.ATLAS_DB_PATH = path.join(
-  mkdtempSync(path.join(tmpdir(), "atlas-test-")),
-  "atlas-test.db",
-);
+process.env.ATLAS_DB_PATH = "memory://";
 
 type Db = typeof import("../src/lib/db");
 let db: Db | null = null;

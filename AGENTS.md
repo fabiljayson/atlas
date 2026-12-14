@@ -15,7 +15,7 @@ npm run build      # TypeScript check + production build — must pass
 npm run test       # node:test suite (tests/, uses tsx + throwaway DB)
 ```
 
-**Run `npm run lint` and `npm run build` before declaring any task done.** Node 22+ required. Database is libSQL (`@libsql/client`): file locally, Turso in production. All `lib/db.ts` functions are async.
+**Run `npm run lint` and `npm run build` before declaring any task done.** Node 22+ required. Database is PostgreSQL: embedded PGlite locally, Neon (`DATABASE_URL`) in production. All `lib/db.ts` functions are async.
 
 ## Map
 
@@ -28,7 +28,7 @@ npm run test       # node:test suite (tests/, uses tsx + throwaway DB)
 | Global client state + all actions | `src/lib/store.tsx` |
 | Google sync (Gmail, Calendar, Tasks, Drive) | `src/lib/google.ts` + `src/app/api/{google/*,sync}/route.ts` |
 | Chief-of-staff replies (rule-based) | `src/lib/chief.ts` |
-| libSQL + auth + per-user state primitives (async) | `src/lib/db.ts` (server-only) |
+| Postgres + auth + per-user state primitives (async) | `src/lib/db.ts` (server-only) |
 | Token encryption at rest | `src/lib/crypto.ts` (server-only) |
 | Rate limiting (login/signup/delete-reauth) | `src/lib/rateLimit.ts` |
 | Account deletion (reauth + transaction) | `src/app/api/account/delete/route.ts` + `deleteUserAccount` in `src/lib/db.ts` |

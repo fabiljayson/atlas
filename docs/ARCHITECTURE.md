@@ -80,7 +80,7 @@ Two layers behind one endpoint:
 
 ### 4. Persistence and auth (`src/lib/db.ts`, `api/auth/*`)
 
-- `@libsql/client` (async). `TURSO_DATABASE_URL` selects hosted Turso; otherwise a local `file:` database with WAL. Schema created idempotently on first use, client cached on `globalThis` to survive dev hot-reloads. Google tokens are encrypted with AES-256-GCM before they reach the database.
+- PostgreSQL (async). `DATABASE_URL` selects hosted Neon via `pg`; otherwise an embedded PGlite database in `.atlas-db/`. Schema created idempotently on first use, client cached on `globalThis` to survive dev hot-reloads. Google tokens are encrypted with AES-256-GCM before they reach the database.
 - Tables:
   - `users` (id, name, email unique nocase, password_hash, salt)
   - `sessions` (token_hash PK, user_id FK, expires_at)

@@ -1,12 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { createClient } from "@libsql/client";
-
-const dbFile = path.join(mkdtempSync(path.join(tmpdir(), "atlas-enc-")), "atlas-test.db");
-process.env.ATLAS_DB_PATH = dbFile;
+process.env.ATLAS_DB_PATH = "memory://";
 process.env.ATLAS_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
 
 test("encryptSecret round-trips and never returns plaintext", async () => {
@@ -39,12 +33,10 @@ test("Google tokens are stored encrypted and read back decrypted", async () => {
     scope: "gmail.readonly",
   });
 
-  const raw = createClient({ url: `file:${dbFile}` });
-  const row = (await raw.execute("SELECT access_token, refresh_token FROM google_tokens")).rows[0];
+  const row = (await db.rawQueryForTests("SELECT access_token, refresh_token FROM google_tokens"))[0];
   assert.ok(String(row.access_token).startsWith("v1:"));
   assert.ok(!String(row.access_token).includes("plain-access"));
   assert.ok(!String(row.refresh_token).includes("plain-refresh"));
-  raw.close();
 
   const loaded = await db.loadGoogleTokens(u.user.id);
   assert.equal(loaded?.accessToken, "ya29.plain-access");

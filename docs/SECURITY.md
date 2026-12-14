@@ -71,7 +71,7 @@ This document describes how Atlas protects accounts today and what remains for a
 | Backup retention policy for `atlas.db` is undefined | Document operator backup/deletion limits before production (tracked in docs/LEGAL_COMPLIANCE.md) |
 | No CSP / HSTS headers in app config | Configure at proxy or via `headers()` in `next.config.ts` |
 | ~~Google tokens stored in plaintext~~ | Done in 0.5.0: AES-256-GCM at rest, key in `ATLAS_ENCRYPTION_KEY`, legacy rows re-encrypted on next refresh |
-| ~~Local SQLite file blocks serverless hosting~~ | Done in 0.5.0: libSQL client, Turso in production |
+| ~~Local SQLite file blocks serverless hosting~~ | Done in 0.5.0/0.6.0: Postgres, Neon in production |
 | Gmail/Drive are Google restricted scopes | Public launch needs Google OAuth verification + CASA security assessment; see docs/GOOGLE_VERIFICATION.md |
 | Google OAuth needs credentials | Wired end to end (`gmail.readonly`, `calendar.readonly`, `tasks.readonly`, `drive.readonly`); add `GOOGLE_CLIENT_SECRET` and reconnect to grant scopes |
 | Dev runs plain HTTP | Expected locally; production must terminate TLS upstream |
