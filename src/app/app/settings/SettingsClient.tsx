@@ -184,7 +184,10 @@ function DeleteDialog({
           </span>
         </label>
         {error ? (
-          <p className="rounded-lg border border-critical/30 bg-critical/10 px-3 py-2 text-[12.5px] text-critical-ink">
+          <p
+            role="alert"
+            className="rounded-lg border border-critical/30 bg-critical/10 px-3 py-2 text-[12.5px] text-critical-ink"
+          >
             {error}
           </p>
         ) : null}

@@ -2,14 +2,20 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { verifyCredentials, createSession } from "@/lib/db";
 import { clearFailures, clientIp, isBlocked, registerFailure } from "@/lib/rateLimit";
+import { readJsonBody } from "@/lib/http";
 
 const FAIL_WINDOW_MS = 15 * 60 * 1000;
+const MAX_BODY_BYTES = 16 * 1024;
 
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null)) as {
-    email?: string;
-    password?: string;
-  } | null;
+  const parsed = await readJsonBody<{ email?: string; password?: string }>(
+    request,
+    MAX_BODY_BYTES,
+  );
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: parsed.status });
+  }
+  const body = parsed.data;
 
   const email = body?.email?.trim() ?? "";
   const password = body?.password ?? "";

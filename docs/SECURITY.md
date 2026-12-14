@@ -24,7 +24,10 @@ This document describes how Atlas protects accounts today and what remains for a
 
 - **Login** (`POST /api/auth/login`): before credentials are checked, the request is tested against two in-memory buckets — **per account** (5 consecutive failures per 15 minutes) and **per IP** (20 consecutive failures per 15 minutes). Exceeding either returns `429` with a `Retry-After` header. A successful login clears the account bucket so a legitimate user is never locked out by an old failure streak.
 - **Signup** (`POST /api/auth/signup`): at most 10 attempts per IP per hour (counted regardless of outcome), to slow mass account creation.
-- Implementation: `src/lib/rateLimit.ts`. In-memory and per-process by design at this stage; a multi-instance deploy must move the counters to a shared store (Redis/Upstash) before these limits can be relied on.
+- **Chief** (`POST /api/chief`): 20 messages per account and 60 per IP per 5 minutes, because every call can spend provider tokens.
+- **Sync** (`POST /api/sync`): 10 calls per account per 5 minutes; each call fans out to roughly a dozen Google requests.
+- Implementation: `src/lib/rateLimit.ts`. `clientIp` reads the **rightmost** `X-Forwarded-For` entry, which is the address appended by the nearest proxy. A deployer must run Atlas behind a proxy that appends to that header; reading the leftmost entry let a caller rotate a forged header and get a fresh bucket per request. A direct connection falls back to a single shared bucket.
+- In-memory and per-process by design at this stage; a multi-instance deploy must move the counters to a shared store (Redis/Upstash) before these limits can be relied on.
 
 ### Route protection (defense in depth)
 
@@ -45,7 +48,9 @@ This document describes how Atlas protects accounts today and what remains for a
 - Signup returns `409` for an existing email — an accepted trade-off for this product stage; flagged as a hardening item below.
 - All input is validated server-side in the route handlers (email shape, name length, password length) before touching the database.
 - All SQL uses **prepared statements** (no string interpolation), so inputs cannot inject SQL.
-- `GET/PUT /api/state` and `POST /api/chief` require a valid session; the state endpoint enforces a slice whitelist, array-shaped values and a 2 MB cap, so a client cannot write arbitrary keys or oversized blobs.
+- Every JSON body is read through `src/lib/http.ts` with a byte ceiling before parsing: 16 KB for login/signup, 4 KB for deletion reauthentication, 256 KB for chief, 2 MB for state. This prevents unauthenticated memory exhaustion and stops an oversized password from reaching `scrypt`.
+- `GET/PUT /api/state` and `POST /api/chief` require a valid session; the state endpoint enforces a slice whitelist and array-shaped values, so a client cannot write arbitrary keys or oversized blobs. Both responses are `Cache-Control: no-store`.
+- Writes are slice-scoped: `/api/state` saves only the slices present in the request, and Google sync writes only the four slices it owns, so a slow sync cannot revert a concurrent chat or objective save.
 ### AI chief of staff
 
 - The LLM is called server-side only (`src/lib/askChief.ts`, reached via session-gated `POST /api/chief`); provider keys (Gemini, OpenAI, Anthropic) live in environment variables and never reach the browser. The Gemini key is sent as an `x-goog-api-key` header, never in a URL or client code.
@@ -56,7 +61,7 @@ This document describes how Atlas protects accounts today and what remains for a
 
 - Auth cookies are `Secure` when `NODE_ENV=production`; deploy behind HTTPS.
 - `SameSite=Lax` blocks cross-site POSTs carrying the session cookie (CSRF mitigation for state-changing routes).
-- All app pages render under Next's default security headers; add HSTS/CSP at the reverse proxy for production (see roadmap).
+- `next.config.ts` sets security headers on every route: `X-Content-Type-Options`, `X-Frame-Options: DENY`, a CSP `frame-ancestors 'none'` subset, `Referrer-Policy`, `Permissions-Policy` and HSTS. The CSP deliberately omits `script-src` so it cannot break Next's inline bootstrap.
 - The database file (`atlas.db`) is excluded from version control via `.gitignore`; `.env.local` (keys) is excluded, `.env.example` is committed with placeholders only.
 
 ## Known limitations (roadmap before production)
@@ -69,10 +74,7 @@ This document describes how Atlas protects accounts today and what remains for a
 | No CSRF token (relies on SameSite) | Add origin checks if cookie policy ever changes |
 | No audit log of logins/sessions | Append-only auth events table |
 | Backup retention policy for `atlas.db` is undefined | Document operator backup/deletion limits before production (tracked in docs/LEGAL_COMPLIANCE.md) |
-| No CSP / HSTS headers in app config | Configure at proxy or via `headers()` in `next.config.ts` |
-| ~~Google tokens stored in plaintext~~ | Done in 0.5.0: AES-256-GCM at rest, key in `ATLAS_ENCRYPTION_KEY`, legacy rows re-encrypted on next refresh |
-| ~~Local SQLite file blocks serverless hosting~~ | Done in 0.5.0/0.6.0: Postgres, Neon in production |
-| Gmail/Drive are Google restricted scopes | Public launch needs Google OAuth verification + CASA security assessment; see docs/GOOGLE_VERIFICATION.md |
+| ~~No CSP / HSTS headers in app config~~ | Done: security headers in `next.config.ts` (CSP subset, HSTS, frame denial) |
 | Google OAuth needs credentials | Wired end to end (`gmail.readonly`, `calendar.readonly`, `tasks.readonly`, `drive.readonly`); add `GOOGLE_CLIENT_SECRET` and reconnect to grant scopes |
 | Dev runs plain HTTP | Expected locally; production must terminate TLS upstream |
 

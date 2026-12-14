@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   CalendarBlank,
   CheckSquare,
@@ -10,23 +10,8 @@ import {
   GoogleLogo,
 } from "@phosphor-icons/react";
 import { useStore } from "@/lib/store";
+import { useTodayKey, useTodayLabel } from "@/lib/dates";
 import { Button, Panel, PanelHeader, UrgencyBadge, cn } from "@/components/ui";
-
-function useTodayLabel() {
-  return useSyncExternalStore(
-    (onChange) => {
-      const id = setInterval(onChange, 60_000);
-      return () => clearInterval(id);
-    },
-    () =>
-      new Date().toLocaleDateString([], {
-        weekday: "long",
-        month: "long",
-        day: "numeric",
-      }),
-    () => "",
-  );
-}
 
 export default function TodayPage() {
   const {
@@ -101,6 +86,11 @@ export default function TodayPage() {
   ];
   const lastCheckin = checkins[0];
   const today = useTodayLabel();
+  const todayKey = useTodayKey();
+  // "Today" is the legacy label for check-ins written before day keys existed.
+  const checkedInToday = Boolean(
+    lastCheckin && (lastCheckin.day === todayKey || lastCheckin.day === "Today"),
+  );
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-4">
@@ -176,7 +166,10 @@ export default function TodayPage() {
             )}
           </div>
           {googleMsg ? (
-            <p className="max-w-[36ch] text-right font-mono text-[10px] text-ink-faint">
+            <p
+              role="status"
+              className="max-w-[36ch] text-right font-mono text-[10px] text-ink-faint"
+            >
               {googleMsg}
             </p>
           ) : null}
@@ -379,7 +372,7 @@ export default function TodayPage() {
                 <p className="text-[12.5px] text-ink-dim">No check-in yet today.</p>
               )}
               <Button variant="primary" size="sm" className="mt-3" onClick={openCheckin}>
-                {lastCheckin?.day === "Today" ? "Update check-in" : "Start check-in"}
+                {checkedInToday ? "Update check-in" : "Start check-in"}
               </Button>
             </div>
           </Panel>

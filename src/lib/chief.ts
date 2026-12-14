@@ -10,7 +10,7 @@ export interface ChiefContext {
 export const WELCOME_MESSAGE: ChatMessage = {
   id: "msg-welcome",
   role: "chief",
-  text: "I am your chief of staff. Once Google is connected I read your mail, calendar, tasks and files. Ask me anything.",
+  text: "I am your chief of staff. I read your tasks, objectives, files and check-ins. Ask me anything.",
 };
 
 const URGENCY_ORDER: Record<Task["urgency"], number> = {
@@ -84,7 +84,8 @@ export function getChiefReply(
   }
 
   if (/(tomorrow|plan|schedule|check-?in|yesterday)/.test(q)) {
-    const last = ctx.checkins[ctx.checkins.length - 1];
+    // Store prepends the newest check-in, so index 0 is the latest one.
+    const last = ctx.checkins[0];
     if (!last) {
       return {
         text: "No check-in yet. Start one from the dashboard and I will use it to shape tomorrow.",

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useReducedMotion } from "motion/react";
 import { PaperPlaneTilt } from "@phosphor-icons/react";
 import { useStore } from "@/lib/store";
 import { cn } from "./ui";
@@ -15,10 +16,14 @@ export function ChiefChat({ compact = false }: { compact?: boolean }) {
   const { chat, chatThinking, sendChat } = useStore();
   const [value, setValue] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [chat, chatThinking]);
+    endRef.current?.scrollIntoView({
+      behavior: reduceMotion ? "auto" : "smooth",
+      block: "end",
+    });
+  }, [chat, chatThinking, reduceMotion]);
 
   const submit = (text: string) => {
     const trimmed = text.trim();
@@ -29,7 +34,11 @@ export function ChiefChat({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className={cn("flex-1 space-y-3 overflow-y-auto px-4 py-4", compact && "max-h-[360px]")}>
+      <div
+        aria-live="polite"
+        aria-atomic="false"
+        className={cn("flex-1 space-y-3 overflow-y-auto px-4 py-4", compact && "max-h-[360px]")}
+      >
         {chat.map((m) => (
           <div
             key={m.id}
@@ -65,7 +74,7 @@ export function ChiefChat({ compact = false }: { compact?: boolean }) {
           </div>
         ))}
         {chatThinking ? (
-          <div className="flex items-center gap-2 px-1">
+          <div role="status" className="flex items-center gap-2 px-1">
             {[0, 1, 2].map((i) => (
               <span
                 key={i}

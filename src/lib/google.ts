@@ -7,28 +7,12 @@ import {
   type GoogleTokens,
 } from "./db";
 
-/**
- * Gmail and Drive read scopes are Google "restricted" scopes: a public launch
- * needs OAuth verification plus a yearly CASA security assessment
- * (docs/GOOGLE_VERIFICATION.md). Set GOOGLE_RESTRICTED_SCOPES=off to ship with
- * Calendar + Tasks only (sensitive scopes, lighter verification) while that runs.
- */
-export function restrictedScopesEnabled(): boolean {
-  return (process.env.GOOGLE_RESTRICTED_SCOPES ?? "on").toLowerCase() !== "off";
-}
-
-const SENSITIVE_SCOPES = [
+export const GOOGLE_SCOPES = [
+  "https://www.googleapis.com/auth/gmail.readonly",
   "https://www.googleapis.com/auth/calendar.readonly",
   "https://www.googleapis.com/auth/tasks.readonly",
-];
-const RESTRICTED_SCOPES = [
-  "https://www.googleapis.com/auth/gmail.readonly",
   "https://www.googleapis.com/auth/drive.readonly",
-];
-
-export function googleScopes(): string {
-  return (restrictedScopesEnabled() ? [...RESTRICTED_SCOPES, ...SENSITIVE_SCOPES] : SENSITIVE_SCOPES).join(" ");
-}
+].join(" ");
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -58,7 +42,7 @@ export function buildAuthUrl(state: string): string {
     client_id: clientId(),
     redirect_uri: redirectUri(),
     response_type: "code",
-    scope: googleScopes(),
+    scope: GOOGLE_SCOPES,
     access_type: "offline",
     prompt: "consent",
     state,
@@ -355,12 +339,12 @@ export function mergeSyncedTasks(existing: Task[], incoming: Task[]): Task[] {
 export async function ensureFreshTokens(
   userId: number,
   tokens: GoogleTokens,
-  save: (userId: number, tokens: GoogleTokens) => Promise<void>,
+  save: (userId: number, tokens: GoogleTokens) => void,
 ): Promise<GoogleTokens> {
   if (tokens.expiresAt > Date.now() + 60_000) return tokens;
   if (!tokens.refreshToken) return tokens;
   const fresh = await refreshTokens(tokens.refreshToken);
-  await save(userId, { ...fresh, refreshToken: fresh.refreshToken ?? tokens.refreshToken });
+  save(userId, { ...fresh, refreshToken: fresh.refreshToken ?? tokens.refreshToken });
   return { ...fresh, refreshToken: fresh.refreshToken ?? tokens.refreshToken };
 }
 
@@ -369,42 +353,40 @@ export type SyncOutcome =
   | { connected: true; state: PersistedState; updated: string[] };
 
 export async function syncGoogleIntoState(userId: number): Promise<SyncOutcome> {
-  const tokens = await loadGoogleTokens(userId);
+  const tokens = loadGoogleTokens(userId);
   if (!tokens) return { connected: false };
   const fresh = await ensureFreshTokens(userId, tokens, saveGoogleTokens);
-  const state = await getOrCreateUserState(userId);
 
-  // Only call Gmail/Drive when restricted scopes are on AND the user granted them.
-  const granted = (scope: string) => fresh.scope.split(" ").includes(scope);
-  const useRestricted = restrictedScopesEnabled();
-  const skipped = Promise.reject(new Error("scope not enabled"));
-  skipped.catch(() => {});
   const [mails, events, tasks, files] = await Promise.allSettled([
-    useRestricted && granted(RESTRICTED_SCOPES[0]) ? fetchGmailInbox(fresh) : skipped,
+    fetchGmailInbox(fresh),
     fetchCalendarToday(fresh),
     fetchGoogleTasks(fresh),
-    useRestricted && granted(RESTRICTED_SCOPES[1]) ? fetchDriveFiles(fresh) : skipped,
+    fetchDriveFiles(fresh),
   ]);
 
-  const next: PersistedState = { ...state };
+  // Read the freshest state only after the network work, and write back just
+  // the slices this sync owns. Writing a snapshot captured before the fetch
+  // would silently revert anything saved while Google was responding.
+  const base = getOrCreateUserState(userId);
+  const patch: Partial<PersistedState> = {};
   const updated: string[] = [];
   if (mails.status === "fulfilled") {
-    next.mails = mails.value;
+    patch.mails = mails.value;
     updated.push("mails");
   }
   if (events.status === "fulfilled") {
-    next.events = events.value;
+    patch.events = events.value;
     updated.push("events");
   }
   if (tasks.status === "fulfilled") {
-    next.tasks = mergeSyncedTasks(state.tasks, tasks.value);
+    patch.tasks = mergeSyncedTasks(base.tasks, tasks.value);
     updated.push("tasks");
   }
   if (files.status === "fulfilled") {
-    next.files = files.value;
+    patch.files = files.value;
     updated.push("files");
   }
 
-  await saveUserState(userId, next);
-  return { connected: true, state: next, updated };
+  saveUserState(userId, patch);
+  return { connected: true, state: getOrCreateUserState(userId), updated };
 }

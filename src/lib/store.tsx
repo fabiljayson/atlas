@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { getChiefReply, makeMessage, WELCOME_MESSAGE } from "./chief";
+import { localDateKey } from "./dates";
 import type {
   AppNotification,
   BrainFile,
@@ -147,7 +148,7 @@ export function StoreProvider({
       setCheckins((prev) => [
         {
           id: `c-${Date.now()}`,
-          day: "Today",
+          day: localDateKey(new Date()),
           worked,
           stuck,
           tomorrow,
@@ -187,7 +188,7 @@ export function StoreProvider({
 
   const syncGoogle = useCallback(async (): Promise<SyncResult> => {
     try {
-      const res = await fetch("/api/sync");
+      const res = await fetch("/api/sync", { method: "POST" });
       if (res.status === 401) return { ok: false, message: "Session expired. Sign in again." };
       const data = (await res.json()) as {
         connected?: boolean;

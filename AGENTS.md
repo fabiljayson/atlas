@@ -15,7 +15,7 @@ npm run build      # TypeScript check + production build — must pass
 npm run test       # node:test suite (tests/, uses tsx + throwaway DB)
 ```
 
-**Run `npm run lint` and `npm run build` before declaring any task done.** Node 22+ required. Database is PostgreSQL: embedded PGlite locally, Neon (`DATABASE_URL`) in production. All `lib/db.ts` functions are async.
+**Run `npm run lint` and `npm run build` before declaring any task done.** `npm run test` covers account deletion only; it is not a full suite. Node 24+ required (`node:sqlite`).
 
 ## Map
 
@@ -26,11 +26,12 @@ npm run test       # node:test suite (tests/, uses tsx + throwaway DB)
 | UI primitives (Button, Panel, Badge, Modal, Field) | `src/components/ui.tsx` |
 | Nav shell, bell, check-in modal, sign-out | `src/components/Shell.tsx` |
 | Global client state + all actions | `src/lib/store.tsx` |
-| Google sync (Gmail, Calendar, Tasks, Drive) | `src/lib/google.ts` + `src/app/api/{google/*,sync}/route.ts` |
+| Google sync (Gmail, Calendar, Tasks, Drive) | `src/lib/google.ts` + `src/app/api/{google/*,sync}/route.ts` (`POST /api/sync`) |
 | Chief-of-staff replies (rule-based) | `src/lib/chief.ts` |
-| Postgres + auth + per-user state primitives (async) | `src/lib/db.ts` (server-only) |
-| Token encryption at rest | `src/lib/crypto.ts` (server-only) |
-| Rate limiting (login/signup/delete-reauth) | `src/lib/rateLimit.ts` |
+| SQLite + auth + per-user state primitives | `src/lib/db.ts` (server-only) |
+| Rate limiting (login/signup/delete-reauth/chief/sync) | `src/lib/rateLimit.ts` |
+| Bounded JSON body reader (all POST routes) | `src/lib/http.ts` |
+| Hydration-safe date helpers | `src/lib/dates.ts` |
 | Account deletion (reauth + transaction) | `src/app/api/account/delete/route.ts` + `deleteUserAccount` in `src/lib/db.ts` |
 | Account settings page | `src/app/app/settings/` |
 | Legal pages (`/legal` `/privacy` `/terms` `/cookies`) | `src/app/{legal,privacy,terms,cookies}/page.tsx` + `src/components/legal.tsx` (`Ph` placeholder marker) |
@@ -38,6 +39,7 @@ npm run test       # node:test suite (tests/, uses tsx + throwaway DB)
 | Per-user state GET/PUT | `src/app/api/state/route.ts` |
 | Chief chat endpoint (LLM or rules) | `src/app/api/chief/route.ts` + `src/lib/askChief.ts` (server-only) |
 | Route guard (cookie presence) | `src/proxy.ts` |
+| Security headers (CSP subset, HSTS, frame denial) | `next.config.ts` `headers()` |
 | Session validation + dashboard layout | `src/app/app/layout.tsx` |
 | Landing / login / signup | `src/app/page.tsx`, `src/app/{login,signup}/page.tsx` |
 | Dashboard pages | `src/app/app/{page,brain,studio,objectives}/page.tsx` |

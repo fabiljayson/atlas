@@ -51,7 +51,10 @@ export function AuthShell({
 export function AuthError({ error }: { error: string | null }) {
   if (!error) return null;
   return (
-    <p className="rounded-lg border border-critical/30 bg-critical/10 px-3 py-2 text-[12.5px] text-critical-ink">
+    <p
+      role="alert"
+      className="rounded-lg border border-critical/30 bg-critical/10 px-3 py-2 text-[12.5px] text-critical-ink"
+    >
       {error}
     </p>
   );

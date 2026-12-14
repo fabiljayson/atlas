@@ -16,10 +16,10 @@ export default function ObjectivesPage() {
 }
 
 function ObjectivesInner() {
-  const { objectives, addObjective, toggleKeyResult, sendChat, chat } = useStore();
+  const { objectives, addObjective, toggleKeyResult, sendChat } = useStore();
   const [modalOpen, setModalOpen] = useState(false);
   const search = useSearchParams();
-  const bootstrapped = useRef(false);
+  const lastQuery = useRef<string | null>(null);
 
   const [title, setTitle] = useState("");
   const [why, setWhy] = useState("");
@@ -31,10 +31,16 @@ function ObjectivesInner() {
   const query = search.get("q");
 
   useEffect(() => {
-    if (!query || bootstrapped.current) return;
-    bootstrapped.current = true;
-    if (chat.length <= 1) void sendChat(query);
-  }, [query, chat.length, sendChat]);
+    if (!query) {
+      lastQuery.current = null;
+      return;
+    }
+    // Ask once per distinct query. Gating on chat length meant the header
+    // search only worked for a brand-new account with the welcome message.
+    if (lastQuery.current === query) return;
+    lastQuery.current = query;
+    void sendChat(query);
+  }, [query, sendChat]);
 
   const submit = () => {
     if (!title.trim()) return;

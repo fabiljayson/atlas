@@ -2,16 +2,21 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createUser, createSession } from "@/lib/db";
 import { clientIp, isBlocked, registerFailure } from "@/lib/rateLimit";
+import { readJsonBody } from "@/lib/http";
 
 const SIGNUP_WINDOW_MS = 60 * 60 * 1000;
 const MAX_SIGNUPS_PER_IP = 10;
+const MAX_BODY_BYTES = 16 * 1024;
 
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null)) as {
-    name?: string;
-    email?: string;
-    password?: string;
-  } | null;
+  const parsed = await readJsonBody<{ name?: string; email?: string; password?: string }>(
+    request,
+    MAX_BODY_BYTES,
+  );
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: parsed.status });
+  }
+  const body = parsed.data;
 
   const name = body?.name?.trim() ?? "";
   const email = body?.email?.trim() ?? "";

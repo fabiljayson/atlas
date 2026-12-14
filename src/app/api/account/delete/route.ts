@@ -6,8 +6,10 @@ import {
   verifyCredentials,
 } from "@/lib/db";
 import { clientIp, isBlocked, registerFailure } from "@/lib/rateLimit";
+import { readJsonBody } from "@/lib/http";
 
 const FAIL_WINDOW_MS = 15 * 60 * 1000;
+const MAX_BODY_BYTES = 4 * 1024;
 
 /**
  * POST /api/account/delete — permanent account deletion.
@@ -22,8 +24,11 @@ export async function POST(request: Request) {
   const user = await getSessionUser(token);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const body = (await request.json().catch(() => null)) as { password?: string } | null;
-  const password = body?.password ?? "";
+  const parsed = await readJsonBody<{ password?: string }>(request, MAX_BODY_BYTES);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: parsed.status });
+  }
+  const password = parsed.data?.password ?? "";
   if (!password) {
     return NextResponse.json({ error: "Password is required." }, { status: 400 });
   }

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Copy, Plus, Sparkle } from "@phosphor-icons/react";
 import { useStore } from "@/lib/store";
+import { useTodayShort } from "@/lib/dates";
 import { Button, Field, Panel, PanelHeader, cn, inputClass } from "@/components/ui";
 import type { ContentDraft } from "@/lib/types";
 
@@ -21,6 +22,25 @@ export default function StudioPage() {
 
   const onCreate = () => {
     generateDraft({ kind, style, topic });
+  };
+
+  const copyDraft = async () => {
+    if (!draft) return;
+    const text = `${draft.headline}\n\n${draft.body}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      pushNotification({
+        kind: "content",
+        title: "Draft copied",
+        body: "Text copied to clipboard.",
+      });
+    } catch {
+      pushNotification({
+        kind: "content",
+        title: "Copy failed",
+        body: "Clipboard unavailable. Select the text in the preview and copy it.",
+      });
+    }
   };
 
   return (
@@ -165,14 +185,10 @@ export default function StudioPage() {
               Create content
             </Button>
             <button
-              onClick={() =>
-                pushNotification({
-                  kind: "content",
-                  title: "Draft copied",
-                  body: "Text copied to clipboard.",
-                })
-              }
-              className="flex w-full items-center justify-center gap-2 py-1 font-mono text-[10px] tracking-wider text-ink-faint uppercase transition-colors hover:text-ink-dim"
+              type="button"
+              onClick={() => void copyDraft()}
+              disabled={!draft}
+              className="flex w-full items-center justify-center gap-2 py-1 font-mono text-[10px] tracking-wider text-ink-faint uppercase transition-colors hover:text-ink-dim disabled:pointer-events-none disabled:opacity-40"
             >
               <Copy size={11} />
               Copy last draft
@@ -217,6 +233,8 @@ export default function StudioPage() {
 }
 
 function PreviewCard({ draft }: { draft: ContentDraft }) {
+  const today = useTodayShort();
+
   if (draft.style === "signal") {
     return (
       <article className="anim-fade-up rounded-xl bg-indigo p-6 text-white">
@@ -291,7 +309,7 @@ function PreviewCard({ draft }: { draft: ContentDraft }) {
         <div className="mt-6 flex items-center justify-between border-t border-line pt-3">
           <span className="text-[12px] font-medium text-ink">Atlas</span>
           <span className="font-mono text-[10px] text-ink-faint">
-            {new Date().toLocaleDateString([], { month: "short", day: "numeric" })}
+            {today}
           </span>
         </div>
       </div>

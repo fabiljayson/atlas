@@ -1,33 +1,36 @@
 # Changelog
 
-## 0.6.0 — Neon Postgres (December 2026)
-
-### Changed
-- **Database moved from libSQL/Turso to PostgreSQL.** Production uses Neon via
-  `DATABASE_URL` (set by the Vercel Neon integration). Local dev and tests use an embedded
-  Postgres (PGlite) with no install; `ATLAS_DB_PATH=memory://` keeps it in memory.
-- Schema ported: identity primary keys, case-insensitive unique email index, `TIMESTAMPTZ`
-  for `created_at`. Atomic writes now use real transactions.
-- `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` removed.
-
-## 0.5.0 — Launch blockers (December 2026)
+## 0.5.0 — Audit hardening pass (December 2026)
 
 ### Security
-- **Google OAuth tokens encrypted at rest** with AES-256-GCM (`src/lib/crypto.ts`).
-  Key from `ATLAS_ENCRYPTION_KEY` (required in production, dev fallback with a warning).
-  Existing plaintext rows stay readable and are encrypted on their next write.
+- **Bounded request bodies.** All POST handlers read JSON through `src/lib/http.ts`, which
+  enforces a byte ceiling before parsing (16 KB auth, 4 KB delete-reauth, 256 KB chief,
+  2 MB state). IPv6/multibyte bodies can no longer exceed the intended cap.
+- **Trustworthy client address.** `clientIp` now uses the rightmost `X-Forwarded-For`
+  entry (the address appended by the nearest proxy) instead of the spoofable leftmost
+  one, so rotating a forged header no longer buys a fresh rate-limit bucket.
+- **Cost throttles.** `POST /api/chief` is capped at 20 messages/account and 60/IP per
+  5 minutes; `POST /api/sync` at 10/account per 5 minutes.
+- **Security headers.** `next.config.ts` sets `X-Content-Type-Options`, `X-Frame-Options`,
+  a CSP `frame-ancestors` subset, `Referrer-Policy`, `Permissions-Policy` and HSTS.
+- **Slice-scoped writes.** State saves and Google sync write only the slices they own,
+  so a multi-second sync cannot revert a concurrent chat or objective save.
+- **Timing and race fixes.** Unknown-email logins still run `scrypt`; duplicate signup
+  races return 409 instead of a 500; a corrupt `user_state` row is skipped instead of
+  taking the dashboard down.
 
 ### Changed
-- **Database moved from `node:sqlite` to libSQL** (`@libsql/client`): local `atlas.db`
-  file in development, hosted Turso in production (`TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`),
-  so Atlas can run on Vercel or Cloudflare. Same schema. All `lib/db.ts` functions are now async;
-  transactions use atomic `batch`. Node requirement lowered to 22+.
-- Settings and layout check Google connection with `hasGoogleTokens` (no decryption needed).
+- `GET /api/sync` became `POST /api/sync` (it mutates state and spends Google quota).
+- Check-ins store a real local date key (`YYYY-MM-DD`) instead of the literal `"Today"`,
+  so the "Update check-in" label resets the next day.
+- Chief rules read the newest check-in (index 0) rather than the oldest.
+- Header search runs once per distinct query; it previously only worked for accounts
+  with nothing but the welcome message.
+- "Copy last draft" writes to the clipboard for real; the preview date is hydration-safe.
 
-### Added
-- `docs/GOOGLE_VERIFICATION.md`: steps to pass Google's OAuth verification for restricted scopes.
-- `docs/DEPLOYMENT.md`: Turso setup and production env vars.
-- Tests for token encryption (round-trip, tamper rejection, ciphertext in the database).
+### Accessibility
+- `role="alert"` on auth and deletion errors, `aria-live` on chief replies,
+  `role="status"` on sync status, and reduced-motion-aware chat scrolling.
 
 ## 0.4.0 — Dark landing redesign + Google sync (October 2026)
 
