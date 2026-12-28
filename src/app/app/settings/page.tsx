@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { getSessionUser, hasGoogleTokens } from "@/lib/db";
+import { listAuditForUser } from "@/lib/audit";
 import { SettingsClient } from "./SettingsClient";
 
 export const metadata = {
@@ -22,6 +23,20 @@ async function SettingsData() {
   const user = await getSessionUser(token);
   if (!user) return null; // layout guard already redirects unauthenticated users
   const googleConnected = await hasGoogleTokens(user.id);
+  const activity = await listAuditForUser(user.id, 20);
 
-  return <SettingsClient name={user.name} email={user.email} googleConnected={googleConnected} />;
+  return (
+    <SettingsClient
+      name={user.name}
+      email={user.email}
+      emailVerified={user.emailVerified}
+      googleConnected={googleConnected}
+      activity={activity.map((entry) => ({
+        id: entry.id,
+        event: entry.event,
+        ip: entry.ip,
+        createdAt: entry.createdAt,
+      }))}
+    />
+  );
 }

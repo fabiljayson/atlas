@@ -54,6 +54,11 @@ export default function LoginPage() {
             required
           />
         </Field>
+        <p className="-mt-2 text-right text-[12.5px]">
+          <Link href="/forgot-password" className="text-indigo hover:underline">
+            Forgot your password?
+          </Link>
+        </p>
         <Button
           type="submit"
           variant="primary"

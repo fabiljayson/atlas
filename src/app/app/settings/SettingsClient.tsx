@@ -5,15 +5,53 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, Field, inputClass, Modal, Panel, PanelHeader } from "@/components/ui";
 import { cn } from "@/components/ui";
+import { AUDIT_LABELS } from "@/lib/auditLabels";
+
+export interface ActivityItem {
+  id: number;
+  event: string;
+  ip: string | null;
+  createdAt: number;
+}
+
+async function sendJson(path: string, method: string, body?: unknown) {
+  const res = await fetch(path, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = (await res.json().catch(() => ({}))) as { error?: string; name?: string };
+  return { ok: res.ok, data };
+}
+
+function Message({ tone, children }: { tone: "error" | "ok"; children: React.ReactNode }) {
+  return (
+    <p
+      role={tone === "error" ? "alert" : "status"}
+      className={cn(
+        "rounded-lg border px-3 py-2 text-[12.5px]",
+        tone === "error"
+          ? "border-critical/30 bg-critical/10 text-critical-ink"
+          : "border-line bg-panel-2 text-ink-dim",
+      )}
+    >
+      {children}
+    </p>
+  );
+}
 
 export function SettingsClient({
   name,
   email,
+  emailVerified,
   googleConnected,
+  activity,
 }: {
   name: string;
   email: string;
+  emailVerified: boolean;
   googleConnected: boolean;
+  activity: ActivityItem[];
 }) {
   const router = useRouter();
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -32,27 +70,8 @@ export function SettingsClient({
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <Panel>
-        <PanelHeader title="Account" />
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 px-4 py-4 text-[13.5px]">
-          <dt className="text-ink-dim">Name</dt>
-          <dd className="text-ink">{name}</dd>
-          <dt className="text-ink-dim">Email</dt>
-          <dd className="text-ink">{email}</dd>
-        </dl>
-        <p className="border-t border-line-soft px-4 py-3 text-[12.5px] leading-relaxed text-ink-dim">
-          Atlas is intended for people aged 16 and over. See the{" "}
-          <Link href="/privacy" className="text-indigo hover:underline">
-            privacy policy
-          </Link>{" "}
-          for what is stored and why, and{" "}
-          <Link href="/terms" className="text-indigo hover:underline">
-            terms of use
-          </Link>
-          .
-        </p>
-      </Panel>
-
+      <AccountPanel name={name} email={email} emailVerified={emailVerified} />
+      <PasswordPanel />
       <Panel>
         <PanelHeader title="Google connection" meta={google ? "connected" : "not connected"} />
         <div className="px-4 py-4">
@@ -77,6 +96,8 @@ export function SettingsClient({
         </div>
       </Panel>
 
+      <ActivityPanel activity={activity} />
+
       <Panel className="border-critical/30">
         <PanelHeader title="Danger zone" meta="permanent" />
         <div className="px-4 py-4">
@@ -93,6 +114,254 @@ export function SettingsClient({
 
       <DeleteDialog open={deleteOpen} onClose={() => setDeleteOpen(false)} router={router} />
     </div>
+  );
+}
+
+function AccountPanel({
+  name,
+  email,
+  emailVerified,
+}: {
+  name: string;
+  email: string;
+  emailVerified: boolean;
+}) {
+  const router = useRouter();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(name);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: "error" | "ok"; text: string } | null>(null);
+
+  const saveName = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const { ok, data } = await sendJson("/api/account/profile", "PATCH", { name: draft });
+      if (!ok) {
+        setMessage({ tone: "error", text: data.error ?? "Your name could not be saved." });
+      } else {
+        setEditing(false);
+        setMessage({ tone: "ok", text: "Your name is saved." });
+        router.refresh();
+      }
+    } catch {
+      setMessage({ tone: "error", text: "Network error. Please try again." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resend = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const { ok, data } = await sendJson("/api/auth/verify-email/send", "POST");
+      setMessage(
+        ok
+          ? { tone: "ok", text: `A confirmation link is on its way to ${email}.` }
+          : { tone: "error", text: data.error ?? "The email could not be sent." },
+      );
+    } catch {
+      setMessage({ tone: "error", text: "Network error. Please try again." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Panel>
+      <PanelHeader title="Account" />
+      <dl className="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-3 px-4 py-4 text-[13.5px]">
+        <dt className="text-ink-dim">Name</dt>
+        <dd className="text-ink">
+          {editing ? (
+            <form
+              className="flex flex-wrap items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void saveName();
+              }}
+            >
+              <input
+                aria-label="Name"
+                className={cn(inputClass, "max-w-xs")}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                autoComplete="name"
+              />
+              <Button size="sm" variant="primary" type="submit" disabled={busy || draft.trim().length < 2}>
+                Save
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                type="button"
+                onClick={() => {
+                  setEditing(false);
+                  setDraft(name);
+                }}
+              >
+                Cancel
+              </Button>
+            </form>
+          ) : (
+            <span className="flex items-center gap-3">
+              {name}
+              <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+                Edit
+              </Button>
+            </span>
+          )}
+        </dd>
+        <dt className="text-ink-dim">Email</dt>
+        <dd className="flex flex-wrap items-center gap-3 text-ink">
+          {email}
+          <span className="font-mono text-[11px] tracking-wide text-ink-faint uppercase">
+            {emailVerified ? "confirmed" : "not confirmed"}
+          </span>
+          {emailVerified ? null : (
+            <Button size="sm" variant="outline" onClick={() => void resend()} disabled={busy}>
+              Send confirmation link
+            </Button>
+          )}
+        </dd>
+      </dl>
+      {message ? (
+        <div className="px-4 pb-3">
+          <Message tone={message.tone}>{message.text}</Message>
+        </div>
+      ) : null}
+      <p className="border-t border-line-soft px-4 py-3 text-[12.5px] leading-relaxed text-ink-dim">
+        Atlas is intended for people aged 16 and over. See the{" "}
+        <Link href="/privacy" className="text-indigo hover:underline">
+          privacy policy
+        </Link>{" "}
+        for what is stored and why, and{" "}
+        <Link href="/terms" className="text-indigo hover:underline">
+          terms of use
+        </Link>
+        .
+      </p>
+    </Panel>
+  );
+}
+
+function PasswordPanel() {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: "error" | "ok"; text: string } | null>(null);
+
+  const submit = async () => {
+    if (next !== confirm) {
+      setMessage({ tone: "error", text: "The two new passwords do not match." });
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      const { ok, data } = await sendJson("/api/account/password", "POST", {
+        currentPassword: current,
+        newPassword: next,
+      });
+      if (!ok) {
+        setMessage({ tone: "error", text: data.error ?? "Your password could not be changed." });
+      } else {
+        setCurrent("");
+        setNext("");
+        setConfirm("");
+        setMessage({
+          tone: "ok",
+          text: "Your password is changed. Other devices have been signed out.",
+        });
+      }
+    } catch {
+      setMessage({ tone: "error", text: "Network error. Please try again." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Panel>
+      <PanelHeader title="Password" />
+      <form
+        className="space-y-3 px-4 py-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <Field label="Current password">
+          <input
+            type="password"
+            autoComplete="current-password"
+            className={inputClass}
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+          />
+        </Field>
+        <Field label="New password">
+          <input
+            type="password"
+            autoComplete="new-password"
+            className={inputClass}
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            placeholder="At least 8 characters"
+          />
+        </Field>
+        <Field label="Confirm new password">
+          <input
+            type="password"
+            autoComplete="new-password"
+            className={inputClass}
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+          />
+        </Field>
+        {message ? <Message tone={message.tone}>{message.text}</Message> : null}
+        <Button
+          type="submit"
+          variant="outline"
+          disabled={busy || !current || next.length < 8 || !confirm}
+        >
+          {busy ? "Saving..." : "Change password"}
+        </Button>
+      </form>
+    </Panel>
+  );
+}
+
+function ActivityPanel({ activity }: { activity: ActivityItem[] }) {
+  return (
+    <Panel>
+      <PanelHeader title="Security activity" meta={`last ${activity.length}`} />
+      {activity.length === 0 ? (
+        <p className="px-4 py-4 text-[13px] text-ink-dim">Nothing recorded yet.</p>
+      ) : (
+        <ul className="divide-y divide-line-soft">
+          {activity.map((item) => (
+            <li key={item.id} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5">
+              <span className="text-[13px] text-ink">{AUDIT_LABELS[item.event] ?? item.event}</span>
+              <span className="font-mono text-[11px] text-ink-faint" suppressHydrationWarning>
+                {new Date(item.createdAt).toLocaleString([], {
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+                {item.ip ? ` from ${item.ip}` : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="border-t border-line-soft px-4 py-3 text-[12.5px] leading-relaxed text-ink-dim">
+        If something here was not you, change your password. That signs out every other device.
+      </p>
+    </Panel>
   );
 }
 
