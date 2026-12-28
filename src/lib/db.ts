@@ -51,6 +51,32 @@ const SCHEMA = `
     expires_at BIGINT NOT NULL,
     scope TEXT NOT NULL
   );
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at BIGINT;
+  CREATE TABLE IF NOT EXISTS rate_limits (
+    key TEXT PRIMARY KEY,
+    count INTEGER NOT NULL,
+    reset_at BIGINT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS rate_limits_reset ON rate_limits(reset_at);
+  CREATE TABLE IF NOT EXISTS audit_log (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    event TEXT NOT NULL,
+    ip TEXT,
+    user_agent TEXT,
+    detail TEXT,
+    created_at BIGINT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS audit_log_user_time ON audit_log(user_id, created_at DESC);
+  CREATE TABLE IF NOT EXISTS auth_tokens (
+    token_hash TEXT PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    purpose TEXT NOT NULL,
+    expires_at BIGINT NOT NULL,
+    used_at BIGINT,
+    created_at BIGINT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS auth_tokens_user_purpose ON auth_tokens(user_id, purpose);
 `;
 
 /** Lets queries keep `?` placeholders; Postgres wants $1, $2, ... */
@@ -125,11 +151,25 @@ function getDb(): Promise<Db> {
   return globalThis.__atlasDb;
 }
 
+/**
+ * Low-level query access for sibling modules (rate limits, audit log, auth
+ * tokens). Uses `?` placeholders like everything else in this file.
+ */
+export async function dbQuery(sql: string, args: unknown[] = []): Promise<Row[]> {
+  const db = await getDb();
+  return db.query(sql, args);
+}
+
+export async function dbTransaction(statements: Statement[]): Promise<void> {
+  const db = await getDb();
+  await db.transaction(statements);
+}
+
 function hashPassword(password: string, salt: Buffer): string {
   return scryptSync(password, salt, 64).toString("hex");
 }
 
-function sha256(value: string): string {
+export function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
@@ -137,6 +177,7 @@ export interface SessionUser {
   id: number;
   name: string;
   email: string;
+  emailVerified: boolean;
 }
 
 export async function createUser(
@@ -159,7 +200,7 @@ export async function createUser(
     );
     return {
       ok: true,
-      user: { id: Number(info[0].id), name: name.trim(), email: normalized },
+      user: { id: Number(info[0].id), name: name.trim(), email: normalized, emailVerified: false },
     };
   } catch (error) {
     // Two concurrent signups can both pass the existence check; the unique
@@ -186,7 +227,7 @@ export async function verifyCredentials(
   password: string,
 ): Promise<{ ok: true; user: SessionUser } | { ok: false; error: string }> {
   const db = await getDb();
-  const res = await db.query("SELECT id, name, email, password_hash, salt FROM users WHERE email = ?", [email.trim().toLowerCase()]);
+  const res = await db.query("SELECT id, name, email, password_hash, salt, email_verified_at FROM users WHERE email = ?", [email.trim().toLowerCase()]);
   const row = res[0];
   if (!row) {
     // Equalize timing with the real path so an unknown email is not
@@ -205,7 +246,12 @@ export async function verifyCredentials(
 
   return {
     ok: true,
-    user: { id: Number(row.id), name: String(row.name), email: String(row.email) },
+    user: {
+      id: Number(row.id),
+      name: String(row.name),
+      email: String(row.email),
+      emailVerified: row.email_verified_at !== null && row.email_verified_at !== undefined,
+    },
   };
 }
 
@@ -221,7 +267,7 @@ export async function createSession(userId: number): Promise<string> {
 export async function getSessionUser(token: string): Promise<SessionUser | null> {
   if (!token) return null;
   const db = await getDb();
-  const res = await db.query(`SELECT u.id, u.name, u.email, s.expires_at
+  const res = await db.query(`SELECT u.id, u.name, u.email, u.email_verified_at, s.expires_at
           FROM sessions s JOIN users u ON u.id = s.user_id
           WHERE s.token_hash = ?`, [sha256(token)]);
   const row = res[0];
@@ -230,13 +276,83 @@ export async function getSessionUser(token: string): Promise<SessionUser | null>
     await db.query("DELETE FROM sessions WHERE token_hash = ?", [sha256(token)]);
     return null;
   }
-  return { id: Number(row.id), name: String(row.name), email: String(row.email) };
+  return {
+    id: Number(row.id),
+    name: String(row.name),
+    email: String(row.email),
+    emailVerified: row.email_verified_at !== null && row.email_verified_at !== undefined,
+  };
 }
 
 export async function destroySession(token: string): Promise<void> {
   if (!token) return;
   const db = await getDb();
   await db.query("DELETE FROM sessions WHERE token_hash = ?", [sha256(token)]);
+}
+
+/** Revokes every session for a user, optionally keeping the caller's own. */
+export async function deleteUserSessions(userId: number, keepToken?: string): Promise<void> {
+  const db = await getDb();
+  if (keepToken) {
+    await db.query("DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?", [
+      userId,
+      sha256(keepToken),
+    ]);
+  } else {
+    await db.query("DELETE FROM sessions WHERE user_id = ?", [userId]);
+  }
+}
+
+export async function findUserByEmail(email: string): Promise<SessionUser | null> {
+  const db = await getDb();
+  const res = await db.query("SELECT id, name, email, email_verified_at FROM users WHERE email = ?", [
+    email.trim().toLowerCase(),
+  ]);
+  const row = res[0];
+  if (!row) return null;
+  return {
+    id: Number(row.id),
+    name: String(row.name),
+    email: String(row.email),
+    emailVerified: row.email_verified_at !== null && row.email_verified_at !== undefined,
+  };
+}
+
+export async function findUserById(userId: number): Promise<SessionUser | null> {
+  const db = await getDb();
+  const res = await db.query("SELECT id, name, email, email_verified_at FROM users WHERE id = ?", [userId]);
+  const row = res[0];
+  if (!row) return null;
+  return {
+    id: Number(row.id),
+    name: String(row.name),
+    email: String(row.email),
+    emailVerified: row.email_verified_at !== null && row.email_verified_at !== undefined,
+  };
+}
+
+/** Replaces the password hash with a fresh salt. Callers decide which sessions survive. */
+export async function setUserPassword(userId: number, password: string): Promise<void> {
+  const db = await getDb();
+  const salt = randomBytes(16);
+  await db.query("UPDATE users SET password_hash = ?, salt = ? WHERE id = ?", [
+    hashPassword(password, salt),
+    salt.toString("hex"),
+    userId,
+  ]);
+}
+
+export async function markEmailVerified(userId: number): Promise<void> {
+  const db = await getDb();
+  await db.query("UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?) WHERE id = ?", [
+    Date.now(),
+    userId,
+  ]);
+}
+
+export async function updateUserName(userId: number, name: string): Promise<void> {
+  const db = await getDb();
+  await db.query("UPDATE users SET name = ? WHERE id = ?", [name.trim(), userId]);
 }
 
 function defaultState(): PersistedState {
@@ -372,6 +488,8 @@ export async function deleteUserAccount(userId: number): Promise<boolean> {
       { sql: "DELETE FROM sessions WHERE user_id = ?", args: [userId] },
       { sql: "DELETE FROM user_state WHERE user_id = ?", args: [userId] },
       { sql: "DELETE FROM google_tokens WHERE user_id = ?", args: [userId] },
+      { sql: "DELETE FROM auth_tokens WHERE user_id = ?", args: [userId] },
+      { sql: "DELETE FROM audit_log WHERE user_id = ?", args: [userId] },
       { sql: "DELETE FROM users WHERE id = ?", args: [userId] },
     ],
   );

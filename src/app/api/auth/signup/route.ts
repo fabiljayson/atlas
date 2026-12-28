@@ -1,8 +1,10 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createUser, createSession } from "@/lib/db";
 import { clientIp, isBlocked, registerFailure } from "@/lib/rateLimit";
 import { readJsonBody } from "@/lib/http";
+import { auditContext, recordAudit } from "@/lib/audit";
+import { appBaseUrl, passwordProblem, sendVerificationEmail } from "@/lib/accountSecurity";
 
 const SIGNUP_WINDOW_MS = 60 * 60 * 1000;
 const MAX_SIGNUPS_PER_IP = 10;
@@ -22,15 +24,16 @@ export async function POST(request: Request) {
   const email = body?.email?.trim() ?? "";
   const password = body?.password ?? "";
 
-  const ipKey = `signup:ip:${clientIp(request)}`;
-  const limit = isBlocked(ipKey, MAX_SIGNUPS_PER_IP);
+  const ip = clientIp(request);
+  const ipKey = `signup:ip:${ip}`;
+  const limit = await isBlocked(ipKey, MAX_SIGNUPS_PER_IP);
   if (limit.blocked) {
     return NextResponse.json(
       { error: "Too many signups from this network. Try again later." },
       { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } },
     );
   }
-  registerFailure(ipKey, SIGNUP_WINDOW_MS);
+  await registerFailure(ipKey, SIGNUP_WINDOW_MS);
 
   if (name.length < 2) {
     return NextResponse.json({ error: "Please enter your name." }, { status: 400 });
@@ -38,14 +41,28 @@ export async function POST(request: Request) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return NextResponse.json({ error: "Please enter a valid email." }, { status: 400 });
   }
-  if (password.length < 8) {
-    return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
+  const problem = passwordProblem(password);
+  if (problem) {
+    return NextResponse.json({ error: problem }, { status: 400 });
   }
 
   const result = await createUser(name, email, password);
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: 409 });
   }
+
+  const ctx = auditContext(request, ip);
+  await recordAudit(result.user.id, "signup", ctx);
+  // Send the verification email after the response so signup stays fast.
+  const baseUrl = appBaseUrl(request);
+  const newUser = result.user;
+  after(async () => {
+    try {
+      await sendVerificationEmail(newUser, baseUrl, ctx);
+    } catch (error) {
+      console.error("[atlas] verification email failed", error instanceof Error ? error.message : error);
+    }
+  });
 
   const token = await createSession(result.user.id);
   const cookieStore = await cookies();

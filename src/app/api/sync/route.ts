@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { deleteGoogleTokens, getSessionUser, loadGoogleTokens } from "@/lib/db";
 import { syncGoogleIntoState } from "@/lib/google";
-import { consume } from "@/lib/rateLimit";
+import { clientIp, consume } from "@/lib/rateLimit";
+import { auditContext, recordAudit } from "@/lib/audit";
 
 const SYNC_WINDOW_MS = 5 * 60 * 1000;
 const MAX_SYNCS_PER_USER = 10;
@@ -15,13 +16,13 @@ const NO_STORE = { "Cache-Control": "no-store" };
  * can be prefetched or retried by intermediaries. It is also throttled per
  * account, since each call fans out to roughly a dozen Google requests.
  */
-export async function POST() {
+export async function POST(request: Request) {
   const cookieStore = await cookies();
   const token = cookieStore.get("atlas_session")?.value ?? "";
   const user = await getSessionUser(token);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const limit = consume(`sync:user:${user.id}`, MAX_SYNCS_PER_USER, SYNC_WINDOW_MS);
+  const limit = await consume(`sync:user:${user.id}`, MAX_SYNCS_PER_USER, SYNC_WINDOW_MS);
   if (!limit.allowed) {
     return NextResponse.json(
       { error: "Sync is cooling down. Try again in a moment." },
@@ -57,6 +58,9 @@ export async function POST() {
     // A 401 means the grant was revoked: drop tokens and report disconnected.
     if (error instanceof Error && /401/.test(error.message)) {
       await deleteGoogleTokens(user.id);
+      await recordAudit(user.id, "google_token_refresh_failed", auditContext(request, clientIp(request)), {
+        reason: "revoked",
+      });
       return NextResponse.json({ connected: false, mails: [], events: [] }, { headers: NO_STORE });
     }
     return NextResponse.json(

@@ -6,6 +6,7 @@ import {
   saveUserState,
   type GoogleTokens,
 } from "./db";
+import { recordAudit } from "./audit";
 
 /**
  * Gmail and Drive read scopes are Google "restricted" scopes: a public launch
@@ -359,7 +360,15 @@ export async function ensureFreshTokens(
 ): Promise<GoogleTokens> {
   if (tokens.expiresAt > Date.now() + 60_000) return tokens;
   if (!tokens.refreshToken) return tokens;
-  const fresh = await refreshTokens(tokens.refreshToken);
+  let fresh: GoogleTokens;
+  try {
+    fresh = await refreshTokens(tokens.refreshToken);
+  } catch (error) {
+    await recordAudit(userId, "google_token_refresh_failed", {}, {
+      reason: error instanceof Error ? error.message.slice(0, 120) : "unknown",
+    });
+    throw error;
+  }
   await save(userId, { ...fresh, refreshToken: fresh.refreshToken ?? tokens.refreshToken });
   return { ...fresh, refreshToken: fresh.refreshToken ?? tokens.refreshToken };
 }
