@@ -10,7 +10,9 @@ Postgres (PGlite, in `./.atlas-db`) in development, hosted **Neon** in productio
 - Or create a project at console.neon.tech and copy the **pooled** connection string into
   `DATABASE_URL`.
 
-The schema is created automatically on first request.
+The schema is created automatically on first request. Migrations follow the same idempotent
+approach: `src/lib/db.ts` runs `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`
+on connect. 0.6.0 adds `rate_limits`, `audit_log`, `auth_tokens` and `users.email_verified_at`.
 
 ## 2. Environment variables (production)
 | Variable | Required | Notes |
@@ -21,6 +23,9 @@ The schema is created automatically on first request.
 | `GOOGLE_REDIRECT_URI` | for Google sync | `https://<domain>/api/google/callback` |
 | `GOOGLE_RESTRICTED_SCOPES` | no | `off` = Calendar + Tasks only until Gmail/Drive verification passes |
 | `GEMINI_API_KEY` (or OpenAI/Anthropic) | no | AI chief; rules fallback otherwise |
+| `RESEND_API_KEY` | yes, for password reset and email verification | From resend.com. Without it, reset answers 503 and no verification mail goes out (fails closed) |
+| `MAIL_FROM` | yes, with `RESEND_API_KEY` | A sender on a domain verified in Resend, for example `Atlas <no-reply@yourdomain.com>` |
+| `APP_URL` | recommended | Public base URL for email links, for example `https://atlas-alpha-bice.vercel.app`. On Vercel it falls back to `VERCEL_PROJECT_PRODUCTION_URL`; elsewhere it is required |
 
 ## 3. Host
 - **Vercel:** import the repo, set the variables above, deploy. No other config.
