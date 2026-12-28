@@ -3,6 +3,8 @@ import { cookies } from "next/headers";
 import { timingSafeEqual } from "node:crypto";
 import { getSessionUser, saveGoogleTokens } from "@/lib/db";
 import { exchangeCode, syncGoogleIntoState } from "@/lib/google";
+import { auditContext, recordAudit } from "@/lib/audit";
+import { clientIp } from "@/lib/rateLimit";
 
 function safeEqual(a: string, b: string): boolean {
   const ba = Buffer.from(a);
@@ -35,6 +37,9 @@ export async function GET(request: Request) {
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
       expiresAt: tokens.expiresAt,
+      scope: tokens.scope,
+    });
+    await recordAudit(user.id, "google_connect", auditContext(request, clientIp(request)), {
       scope: tokens.scope,
     });
     try {

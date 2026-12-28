@@ -10,7 +10,7 @@ const NO_STORE = { "Cache-Control": "no-store" };
 async function requireUser() {
   const cookieStore = await cookies();
   const token = cookieStore.get("atlas_session")?.value ?? "";
-  const user = getSessionUser(token);
+  const user = await getSessionUser(token);
   if (!user) return null;
   return user;
 }
@@ -18,7 +18,7 @@ async function requireUser() {
 export async function GET() {
   const user = await requireUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  return NextResponse.json({ state: getOrCreateUserState(user.id) }, { headers: NO_STORE });
+  return NextResponse.json({ state: await getOrCreateUserState(user.id) }, { headers: NO_STORE });
 }
 
 export async function PUT(request: Request) {
@@ -50,8 +50,8 @@ export async function PUT(request: Request) {
 
   // Seed defaults for a brand-new account, then write only the slices the
   // client actually sent so an unrelated concurrent write is not reverted.
-  getOrCreateUserState(user.id);
-  saveUserState(user.id, incoming as unknown as Partial<PersistedState>);
+  await getOrCreateUserState(user.id);
+  await saveUserState(user.id, incoming as unknown as Partial<PersistedState>);
 
   return NextResponse.json({ ok: true }, { headers: NO_STORE });
 }

@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.6.0 (December 2026)
+
+### Fixed
+- **Production build.** Commit 75129d9 replaced the Postgres data layer with an older
+  node:sqlite version and dropped `hasGoogleTokens`, so `next build` failed on Vercel.
+  The Postgres layer (Neon in production, PGlite locally) is restored, with the useful
+  changes from that commit kept on top. Token encryption and `GOOGLE_RESTRICTED_SCOPES`
+  are back.
+
+### Security
+- **Full security headers.** Content-Security-Policy (same-origin only, no plugins, no
+  framing, forms post only here), HSTS, nosniff, Referrer-Policy, Permissions-Policy and
+  COOP on every route.
+- **Shared rate limits.** Counters moved from per-process memory to a Postgres table with
+  an atomic upsert per hit, so limits hold across serverless instances.
+- **Audit log.** Sign-ups, sign-ins (and failures), sign-outs, password changes and
+  resets, email verification, Google connect, disconnect and refresh failures, and
+  settings changes are recorded. Visible under Settings, Security activity.
+- **Password reset and email verification.** Hashed, single-use, expiring tokens; the
+  same answer whether or not an account exists; rate limited; a reset signs out every
+  device. Email goes through a pluggable sender (Resend in production, console in
+  development) that fails closed when unconfigured.
+
+### Added
+- Pages: `/forgot-password`, `/reset-password`, `/verify-email`; a "Forgot your password?"
+  link on log in.
+- Settings: edit name, change password (signs out other devices), confirm email, recent
+  security activity.
+- API: `POST /api/auth/password/forgot`, `POST /api/auth/password/reset`,
+  `POST /api/auth/verify-email`, `POST /api/auth/verify-email/send`,
+  `POST /api/account/password`, `PATCH /api/account/profile`, `GET /api/account/audit`.
+
 ## 0.5.0 — Audit hardening pass (December 2026)
 
 ### Security

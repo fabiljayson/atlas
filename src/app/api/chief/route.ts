@@ -23,8 +23,8 @@ export async function POST(request: Request) {
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   // Every call can spend provider tokens, so cap usage per account and per IP.
-  const userLimit = consume(`chief:user:${user.id}`, MAX_CHIEF_PER_USER, CHIEF_WINDOW_MS);
-  const ipLimit = consume(`chief:ip:${clientIp(request)}`, MAX_CHIEF_PER_IP, CHIEF_WINDOW_MS);
+  const userLimit = await consume(`chief:user:${user.id}`, MAX_CHIEF_PER_USER, CHIEF_WINDOW_MS);
+  const ipLimit = await consume(`chief:ip:${clientIp(request)}`, MAX_CHIEF_PER_IP, CHIEF_WINDOW_MS);
   const limit = !userLimit.allowed ? userLimit : ipLimit;
   if (!limit.allowed) {
     return NextResponse.json(

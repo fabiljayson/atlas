@@ -37,8 +37,8 @@ export async function POST(request: Request) {
   // Keys are namespaced so this cannot lock the login bucket (or vice versa).
   const emailKey = `delete:email:${user.email.toLowerCase()}`;
   const ipKey = `delete:ip:${clientIp(request)}`;
-  const emailBlock = isBlocked(emailKey, 5);
-  const ipBlock = isBlocked(ipKey, 20);
+  const emailBlock = await isBlocked(emailKey, 5);
+  const ipBlock = await isBlocked(ipKey, 20);
   const block = emailBlock.blocked ? emailBlock : ipBlock;
   if (block.blocked) {
     return NextResponse.json(
@@ -51,8 +51,8 @@ export async function POST(request: Request) {
 
   const check = await verifyCredentials(user.email, password);
   if (!check.ok) {
-    registerFailure(emailKey, FAIL_WINDOW_MS);
-    registerFailure(ipKey, FAIL_WINDOW_MS);
+    await registerFailure(emailKey, FAIL_WINDOW_MS);
+    await registerFailure(ipKey, FAIL_WINDOW_MS);
     return NextResponse.json({ error: "Password is incorrect." }, { status: 401 });
   }
 
