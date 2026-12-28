@@ -129,8 +129,8 @@ export async function requestPasswordReset(
   if (!user) return;
   const token = await issueToken(user.id, "password_reset", RESET_TTL_MS);
   const link = `${baseUrl}/reset-password?token=${encodeURIComponent(token)}`;
-  await sendMail({ to: user.email, ...resetEmail(user.name, link) });
   await recordAudit(user.id, "password_reset_requested", ctx);
+  await sendMail({ to: user.email, ...resetEmail(user.name, link) });
 }
 
 export async function resetPasswordWithToken(

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { getSessionUser, getOrCreateUserState, hasGoogleTokens } from "@/lib/db";
 import { StoreProvider } from "@/lib/store";
@@ -26,6 +27,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 }
 
 async function AuthedShell({ children }: { children: React.ReactNode }) {
+  // Session checks read the clock (expiry); opt out of prerendering explicitly.
+  await connection();
   const cookieStore = await cookies();
   const token = cookieStore.get("atlas_session")?.value ?? "";
   const user = await getSessionUser(token);

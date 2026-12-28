@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { getSessionUser, hasGoogleTokens } from "@/lib/db";
 import { listAuditForUser } from "@/lib/audit";
 import { SettingsClient } from "./SettingsClient";
@@ -18,6 +19,7 @@ export default function SettingsPage() {
 }
 
 async function SettingsData() {
+  await connection();
   const cookieStore = await cookies();
   const token = cookieStore.get("atlas_session")?.value ?? "";
   const user = await getSessionUser(token);
